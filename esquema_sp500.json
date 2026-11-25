@@ -1,0 +1,116 @@
+{
+ "sp500_companies": {
+  "table": "sp500_companies",
+  "columns": [
+   "Exchange (Text)",
+   "Symbol (Text)",
+   "Shortname (Text)",
+   "Longname (Text)",
+   "Sector (Text)",
+   "Industry (Text)",
+   "Currentprice (Number)",
+   "Marketcap (Number)",
+   "Ebitda (Number)",
+   "Revenuegrowth (Number)",
+   "City (Text)",
+   "State (Text)",
+   "Country (Text)",
+   "Fulltimeemployees (Text)",
+   "Weight (Number)"
+  ],
+  "measures": [],
+  "relationships": [
+   {
+    "from": "sp500_stocks[Symbol]",
+    "to": "sp500_companies[Symbol]",
+    "from_cardinality": "Many",
+    "to_cardinality": "One"
+   }
+  ]
+ },
+ "sp500_stocks": {
+  "table": "sp500_stocks",
+  "columns": [
+   "Date (Date)",
+   "Symbol (Text)",
+   "Adj Close (Number)",
+   "Close (Number)",
+   "High (Number)",
+   "Low (Number)",
+   "Open (Number)",
+   "Volume (Integer)"
+  ],
+  "measures": [],
+  "relationships": [
+   {
+    "from": "sp500_stocks[Symbol]",
+    "to": "sp500_companies[Symbol]",
+    "from_cardinality": "Many",
+    "to_cardinality": "One"
+   },
+   {
+    "from": "sp500_stocks[Date]",
+    "to": "dim_date[Date]",
+    "from_cardinality": "Many",
+    "to_cardinality": "One"
+   }
+  ]
+ },
+ "sp500_index": {
+  "table": "sp500_index",
+  "columns": [
+   "Date (Date)",
+   "S&P500 (Number)"
+  ],
+  "measures": [],
+  "relationships": [
+   {
+    "from": "sp500_index[Date]",
+    "to": "dim_date[Date]",
+    "from_cardinality": "Many",
+    "to_cardinality": "One"
+   }
+  ]
+ },
+ "dim_date": {
+  "table": "dim_date",
+  "columns": [
+   "Date (Date)",
+   "Year (Integer)",
+   "Month (Integer)",
+   "Month name (Text)",
+   "Quarter (Text)"
+  ],
+  "measures": [],
+  "relationships": [
+   {
+    "from": "sp500_stocks[Date]",
+    "to": "dim_date[Date]",
+    "from_cardinality": "Many",
+    "to_cardinality": "One"
+   },
+   {
+    "from": "sp500_index[Date]",
+    "to": "dim_date[Date]",
+    "from_cardinality": "Many",
+    "to_cardinality": "One"
+   }
+  ]
+ },
+ "_Measures": {
+  "table": "_Measures",
+  "columns": [],
+  "measures": [
+   "total_volume",
+   "avg_close",
+   "last_close",
+   "first_close",
+   "price_return",
+   "total_market_cap",
+   "companies_count",
+   "index_value",
+   "avg_company_return"
+  ],
+  "relationships": []
+ }
+}

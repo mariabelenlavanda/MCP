@@ -1,0 +1,11 @@
+{
+ "avg_close": "AVERAGE(sp500_stocks[Close])",
+ "avg_company_return": "\nAVERAGEX(\n    VALUES(sp500_stocks[Symbol]),\n    DIVIDE(\n        CALCULATE(SUM(sp500_stocks[Adj Close]), LASTDATE(sp500_stocks[Date]))\n            - CALCULATE(SUM(sp500_stocks[Adj Close]), FIRSTDATE(sp500_stocks[Date])),\n        CALCULATE(SUM(sp500_stocks[Adj Close]), FIRSTDATE(sp500_stocks[Date]))\n    )\n)",
+ "companies_count": "DISTINCTCOUNT(sp500_companies[Symbol])",
+ "first_close": "\nVAR PrimeraFecha = MIN(sp500_stocks[Date])\nRETURN CALCULATE(AVERAGE(sp500_stocks[Close]), sp500_stocks[Date] = PrimeraFecha)",
+ "index_value": "AVERAGE(sp500_index[S&P500])",
+ "last_close": "\nVAR UltimaFecha = MAX(sp500_stocks[Date])\nRETURN CALCULATE(AVERAGE(sp500_stocks[Close]), sp500_stocks[Date] = UltimaFecha)",
+ "price_return": "DIVIDE([last_close] - [first_close], [first_close])",
+ "total_market_cap": "SUM(sp500_companies[Marketcap])",
+ "total_volume": "SUM(sp500_stocks[Volume])"
+}

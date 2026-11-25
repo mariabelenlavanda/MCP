@@ -1,0 +1,62 @@
+ACCURACY BY METHOD
+            correct  runs  errors  accuracy
+method                                     
+INFO.VIEW        47    57       1  82.45614
+Fabric API       47    57       2  82.45614
+Fisher exact p = 1.000
+
+ACCURACY BY TYPE
+                  type  questions     INFO.VIEW  INFO.VIEW_pct    Fabric API  Fabric API_pct
+0            Discovery          4  12/12 (100%)     100.000000  12/12 (100%)      100.000000
+1         Simple value          2     4/6 (67%)      66.666667     5/6 (83%)       83.333333
+2       Filtered value          3     8/9 (89%)      88.888889     7/9 (78%)       77.777778
+3           Comparison          2    6/6 (100%)     100.000000    6/6 (100%)      100.000000
+4              Ranking          2     5/6 (83%)      83.333333    6/6 (100%)      100.000000
+5  Evolution over time          1    3/3 (100%)     100.000000     2/3 (67%)       66.666667
+6          Cross-table          1    3/3 (100%)     100.000000    3/3 (100%)      100.000000
+7     Similar measures          1    3/3 (100%)     100.000000    3/3 (100%)      100.000000
+8            Ambiguous          1      0/3 (0%)       0.000000      0/3 (0%)        0.000000
+9         Out of scope          2     3/6 (50%)      50.000000     3/6 (50%)       50.000000
+
+TIME AND TOKENS (median [IQR]); successful runs except where noted
+Total time per question (s): INFO.VIEW 7.93 [5.38-8.94] | Fabric API 18.51 [16.15-25.20] | Fabric API higher in 17 of 19 questions | Wilcoxon p = 0.0017
+Tool time per question (s): INFO.VIEW 1.65 [1.17-2.38] | Fabric API 12.77 [12.12-15.93] | Fabric API higher in 17 of 19 questions | Wilcoxon p = 0.00023
+Time per describe_table_schema call (s): INFO.VIEW 0.56 [0.54-0.64] | Fabric API 6.01 [5.85-6.15] | Fabric API higher in 16 of 16 questions | Wilcoxon p = 0.00044
+Tool calls per question: INFO.VIEW 4.00 [3.00-4.00] | Fabric API 3.00 [3.00-4.00] | Fabric API higher in 3 of 19 questions | Wilcoxon p = 0.89
+Total tokens per question: INFO.VIEW 6066.00 [4114.25-6962.00] | Fabric API 5699.00 [3797.00-7757.50] | Fabric API higher in 5 of 19 questions | Wilcoxon p = 0.56
+Characters returned by tools: INFO.VIEW 1932.00 [1475.25-2350.50] | Fabric API 1589.00 [1057.50-2273.00] | Fabric API higher in 4 of 19 questions | Wilcoxon p = 0.096
+
+Total time median incl. failed runs: {'Fabric API': 18.58, 'INFO.VIEW': 7.95}
+Describe per-call n: {'Fabric API': 45, 'INFO.VIEW': 48}
+Mean tokens (ok runs): {'Fabric API': 11604.0, 'INFO.VIEW': 9964.0}
+Describe per call range:
+             min    max
+method                 
+Fabric API  5.61  17.47
+INFO.VIEW   0.47   1.27
+Failed runs: [{'method': 'INFO.VIEW', 'pregunta_id': 17, 'repeticion': 3}, {'method': 'Fabric API', 'pregunta_id': 17, 'repeticion': 2}, {'method': 'Fabric API', 'pregunta_id': 17, 'repeticion': 3}]
+Runs above 60 s: [{'method': 'INFO.VIEW', 'pregunta_id': 17, 'repeticion': 2, 'segundos_total': 241.48, 'segundos_herramientas': 1.77}, {'method': 'Fabric API', 'pregunta_id': 1, 'repeticion': 1, 'segundos_total': 106.61, 'segundos_herramientas': 94.08}]
+Accuracy excluding questions 2, 17, 18, 19: {'Fabric API': {'sum': 41, 'count': 45}, 'INFO.VIEW': {'sum': 41, 'count': 45}}
+
+CORRECT ANSWERS BY QUESTION (out of 3)
+method       INFO.VIEW  Fabric API
+pregunta_id                       
+1                    3           3
+2                    3           3
+3                    3           3
+4                    1           2
+5                    3           3
+6                    2           1
+7                    3           3
+8                    3           3
+9                    2           3
+10                   3           3
+11                   3           2
+12                   3           3
+13                   3           3
+14                   3           3
+15                   3           3
+16                   3           3
+17                   0           0
+18                   3           3
+19                   0           0
