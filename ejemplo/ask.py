@@ -19,6 +19,8 @@ warnings.filterwarnings("ignore", message=".*create_react_agent.*")
 from dotenv import load_dotenv
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langchain.agents import create_agent
+from langfuse import get_client
+from langfuse.langchain import CallbackHandler
 
 load_dotenv()
 
@@ -37,6 +39,7 @@ def _server() -> dict:
 def _model():
     provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
     if provider == "gemini":
+        print(os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
         if not (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")):
             raise SystemExit("Set GOOGLE_API_KEY in examples/langgraph_client/.env")
         from langchain_google_genai import ChatGoogleGenerativeAI
@@ -114,10 +117,15 @@ async def main() -> int:
             "Never invent table or measure names."
         ),
     )
-    result = await agent.ainvoke({"messages": [("user", question)]})
+    langfuse_handler = CallbackHandler()
+    result = await agent.ainvoke(
+        {"messages": [("user", question)]},
+        config={"callbacks": [langfuse_handler]},
+    )
     _print_trace(result["messages"])
     print("\n=== RESPUESTA ===")
     print(_text(result["messages"][-1].content))
+    get_client().flush()
     return 0
 
 

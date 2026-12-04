@@ -8,7 +8,10 @@ repeticion, segundos_total, segundos_herramientas, segundos_describe,
 n_llamadas, ruta, tokens_totales, error and correcta.
 
 Tests:
-- Accuracy between methods or datasets: Fisher's exact test.
+- Accuracy between methods or datasets: McNemar's exact test at question
+  level. A question counts as correct for a method when at least 2 of its 3
+  runs are correct (at least 4 of 6 when comparing datasets). The test uses
+  only the discordant questions (correct with one and incorrect with the other).
 - Time, tool calls and tokens between methods: Wilcoxon signed-rank test,
   paired by question, using the median of the three repetitions.
 - Time per describe_table_schema call between datasets: Mann-Whitney U test
@@ -17,19 +20,24 @@ Tests:
 Failed runs count as incorrect answers and are excluded from time and tokens.
 
 Usage:
-    python analysis_tfg.py results_all.csv output_folder
+    python analisis_tfg.py
+    python analisis_tfg.py results_all.csv output_folder
 """
 
 import sys
+from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
-from scipy.stats import wilcoxon, fisher_exact, mannwhitneyu
+from scipy.stats import wilcoxon, mannwhitneyu, binomtest
 
-CSV, OUT = sys.argv[1], sys.argv[2]
+# Default paths are relative to this file, so the script also runs with no arguments
+HERE = Path(__file__).resolve().parent
+CSV = sys.argv[1] if len(sys.argv) > 1 else HERE / "resultados" / "resultados_todos_corregidos.csv"
+OUT = sys.argv[2] if len(sys.argv) > 2 else HERE / "resultados"
 
 df = pd.read_csv(CSV)
 df["method"] = df["via"].map({"infoview": "INFO.VIEW", "api": "Fabric API"})
@@ -78,27 +86,62 @@ def iqr(series, fmt="{:.2f}"):
     return f"{fmt.format(med)} [{fmt.format(q1)}, {fmt.format(q3)}]"
 
 
-def fisher(a_ok, a_n, b_ok, b_n):
-    return fisher_exact([[a_ok, a_n - a_ok], [b_ok, b_n - b_ok]]).pvalue
+def mcnemar(a, b):
+    """Exact McNemar test for two paired boolean Series indexed by question.
+
+    Returns (b10, b01, p): questions correct only with a, only with b, p-value.
+    Under H0 the discordant questions split 50/50, so b10 ~ Binomial(b10 + b01, 0.5).
+    """
+    b10 = int((a & ~b).sum())
+    b01 = int((~a & b).sum())
+    p = binomtest(b10, b10 + b01, 0.5).pvalue if b10 + b01 > 0 else 1.0
+    return b10, b01, p
+
+
+def correct_questions(sub, by, threshold):
+    """Number of correct runs per question and group, and whether it reaches the threshold."""
+    runs = sub.groupby(["pregunta_id", by]).correcta.sum().unstack()
+    return runs, runs >= threshold
 
 
 # ---------------- Accuracy by dataset and method ----------------
 out("ACCURACY BY DATASET AND METHOD")
 for ds in DATASETS:
     sub = df[df.data == ds]
-    res = {}
     for m in METHODS:
         s = sub[sub.method == m]
-        res[m] = (int(s.correcta.sum()), len(s), int(s.error.notna().sum()))
-        out(f"{ds} | {m}: {res[m][0]}/{res[m][1]} = {res[m][0] / res[m][1] * 100:.1f}% | failed runs {res[m][2]}")
-    p = fisher(res[METHODS[0]][0], res[METHODS[0]][1], res[METHODS[1]][0], res[METHODS[1]][1])
-    out(f"{ds}: Fisher between methods p = {p:.3f}")
+        n_ok, n, n_fail = int(s.correcta.sum()), len(s), int(s.error.notna().sum())
+        out(f"{ds} | {m}: {n_ok}/{n} = {n_ok / n * 100:.1f}% | failed runs {n_fail}")
     core = sub[~sub.pregunta_id.isin([2, 17, 18, 19])]
     out(f"{ds}: excluding questions 2, 17, 18, 19: " +
         ", ".join(f"{m} {core[core.method == m].correcta.sum()}/{len(core[core.method == m])}" for m in METHODS))
 tot = {ds: (int(df[df.data == ds].correcta.sum()), len(df[df.data == ds])) for ds in DATASETS}
 out("Both methods together: " + ", ".join(f"{ds} {v[0]}/{v[1]} = {v[0] / v[1] * 100:.1f}%" for ds, v in tot.items()))
-out(f"Fisher between datasets p = {fisher(*tot['Transfermarkt'], *tot['S&P 500']):.3f}")
+
+# ---------------- McNemar at question level ----------------
+out("\nACCURACY AT QUESTION LEVEL (McNemar's exact test)")
+out("A question is correct for a method when at least 2 of its 3 runs are correct.")
+for ds in DATASETS:
+    runs, corr = correct_questions(df[df.data == ds], "method", 2)
+    a, b = corr[METHODS[0]], corr[METHODS[1]]
+    b10, b01, p = mcnemar(a, b)
+    out(f"\n{ds}: correct questions {METHODS[0]} {int(a.sum())}/19, {METHODS[1]} {int(b.sum())}/19")
+    out(f"  correct only with {METHODS[0]}: {b10} {list(corr.index[a & ~b])}")
+    out(f"  correct only with {METHODS[1]}: {b01} {list(corr.index[~a & b])}")
+    out(f"  McNemar exact p = {p:.3f}")
+    out("  Correct runs per question (out of 3):")
+    out("  " + runs[METHODS].astype(int).to_string().replace("\n", "\n  "))
+
+out("\nBetween datasets: a question is correct when at least 4 of its 6 runs are correct.")
+runs, corr = correct_questions(df, "data", 4)
+a, b = corr[DATASETS[0]], corr[DATASETS[1]]
+b10, b01, p = mcnemar(a, b)
+out(f"Correct questions {DATASETS[0]} {int(a.sum())}/19, {DATASETS[1]} {int(b.sum())}/19")
+out(f"  correct only in {DATASETS[0]}: {b10} {list(corr.index[a & ~b])}")
+out(f"  correct only in {DATASETS[1]}: {b01} {list(corr.index[~a & b])}")
+out(f"  McNemar exact p = {p:.3f}")
+out("  Correct runs per question (out of 6):")
+out("  " + runs[DATASETS].astype(int).to_string().replace("\n", "\n  "))
 
 # ---------------- Accuracy by type ----------------
 out("\nACCURACY BY TYPE (correct/runs)")
