@@ -6,39 +6,23 @@ import msal
 
 from src import config
 from src.powerbi_definition import measure_expressions, parse_semantic_model_definition
-from pathlib import Path
+
 ##################################### PRIMERO VAMOS A COGER EL TOKEN DE CADA PERSONA #############################################
 # Esta función hay que adoptarla para que funcione con lo que tenemos nosotros en el config
 
 POWERBI_APP_SCOPES = ["https://analysis.windows.net/powerbi/api/.default"]
-POWERBI_DELEGATED_SCOPES = ["https://analysis.windows.net/powerbi/api/Dataset.Read.All"]
+
 POWERBI_API_ROOT = "https://api.powerbi.com/v1.0/myorg"
 
 #conexion API
 FABRIC_API_ROOT = "https://api.fabric.microsoft.com/v1"
 FABRIC_APP_SCOPES = ["https://api.fabric.microsoft.com/.default"]
 
-_AUTHORITY = f"https://login.microsoftonline.com/{config.TENANT_ID}"
-
-# adaptado de ServicePrincipalTokenProvider y DelegatedDeviceCodeTokenProvider (infrastructure/powerbi.py)
-if config.AUTH_MODE == "service_principal":
-    _cache = None
-    _app = msal.ConfidentialClientApplication(
-        client_id=config.CLIENT_ID,
-        client_credential=config.CLIENT_SECRET,
-        authority=_AUTHORITY,
-    )
-else:
-    # Inicio de sesión de usuario: la sesión se guarda en un archivo para no
-    # tener que iniciar sesión cada vez que arranca el servidor.
-    _cache = msal.SerializableTokenCache()
-    if Path(config.TOKEN_CACHE_PATH).exists():
-        _cache.deserialize(Path(config.TOKEN_CACHE_PATH).read_text(encoding="utf-8"))
-    _app = msal.PublicClientApplication(
-        client_id=config.CLIENT_ID,
-        authority=_AUTHORITY,
-        token_cache=_cache,
-    )
+_app = msal.ConfidentialClientApplication(
+    client_id=config.CLIENT_ID,
+    client_credential=config.CLIENT_SECRET,
+    authority=f"https://login.microsoftonline.com/{config.TENANT_ID}",
+)
 _http = httpx.Client(timeout=config.HTTP_TIMEOUT_SECONDS)
 
 
@@ -51,43 +35,14 @@ def _token_or_raise(result: dict) -> str:
     raise RuntimeError(f"Authentication failed ({code}): {description}")
 
 
-def _save_cache() -> None:
-    if _cache is not None and _cache.has_state_changed:
-        Path(config.TOKEN_CACHE_PATH).write_text(_cache.serialize(), encoding="utf-8")
-
-
-def _delegated_token(scopes: list[str]) -> str:
-    # 1) Si ya hay una sesión guardada, la reutiliza sin preguntar nada.
-    accounts = _app.get_accounts()
-    if accounts:
-        result = _app.acquire_token_silent(scopes=scopes, account=accounts[0])
-        if result:
-            _save_cache()
-            return _token_or_raise(result)
-
-    # 2) Si no hay sesión, muestra una dirección y un código para iniciarla.
-    flow = _app.initiate_device_flow(scopes=scopes)
-    if "user_code" not in flow:
-        raise RuntimeError(
-            f"No se pudo iniciar el inicio de sesión: {flow.get('error_description', flow)}"
-        )
-    print(flow["message"], flush=True)
-    result = _app.acquire_token_by_device_flow(flow)
-    _save_cache()
+def get_access_token() -> str:
+    result = _app.acquire_token_for_client(scopes=POWERBI_APP_SCOPES)
     return _token_or_raise(result)
 
 
-def get_access_token() -> str:
-    if config.AUTH_MODE == "service_principal":
-        return _token_or_raise(_app.acquire_token_for_client(scopes=POWERBI_APP_SCOPES))
-    return _delegated_token(POWERBI_DELEGATED_SCOPES)
-
-
 def get_fabric_access_token() -> str:
-    if config.AUTH_MODE == "service_principal":
-        return _token_or_raise(_app.acquire_token_for_client(scopes=FABRIC_APP_SCOPES))
-    return _delegated_token(FABRIC_APP_SCOPES)
-
+    result = _app.acquire_token_for_client(scopes=FABRIC_APP_SCOPES)
+    return _token_or_raise(result)
 
 def get_model_definition_raw(format: str = "TMSL") -> httpx.Response:
     token = get_fabric_access_token()
@@ -109,8 +64,6 @@ def get_measure_dax(measure_name: str) -> dict:
         f"The measure '{measure_name}' does not exist. "
         "Use describe_table_schema with the table that contains the measures."
     )
-
-
 
 
 _LRO_SLEEP_CAP_SECONDS = 5
@@ -153,7 +106,7 @@ def get_model_definition(format: str = "TMSL") -> dict:
                 f"Fabric returned HTTP {state_response.status_code}: {state_response.text[:500]}"
             )
         status = state_response.json().get("status")
-        if status == "Succeeded":                    
+        if status == "Succeeded":
             result = _fabric_get(f"{FABRIC_API_ROOT}/operations/{operation_id}/result")
             if result.is_error:
                 raise RuntimeError(
@@ -182,10 +135,10 @@ def _normalize_result(payload: dict) -> dict:
         return {"rows": [], "row_count": 0, "truncated": False}
 
     rows = tables[0].get("rows") or []
-    truncated = len(rows) > config.RESULT_MAX_ROWS        
+    truncated = len(rows) > config.RESULT_MAX_ROWS
     return {
-        "rows": rows[:config.RESULT_MAX_ROWS],             
-        "row_count": min(len(rows), config.RESULT_MAX_ROWS),               
+        "rows": rows[:config.RESULT_MAX_ROWS],
+        "row_count": min(len(rows), config.RESULT_MAX_ROWS),
         "truncated": truncated,
     }
 
@@ -217,6 +170,7 @@ def execute_query(dax_query: str) -> dict:
         raise RuntimeError(
             f"Power BI returned HTTP {response.status_code}: {response.text[:500]}"
         )
+        
     return _normalize_result(response.json())
 
 ############ VER LA LISTA DE LAS TABLAS #######################
@@ -298,15 +252,13 @@ def _describe_table_infoview(table_name: str) -> dict:
     }
 
 
-
-
 def _get_schema() -> dict:
     return parse_semantic_model_definition(get_model_definition())
 
 def _list_tables_api() -> list[dict]:
     schema = _get_schema()
     tables = []
-    for t in schema["tables"]:               
+    for t in schema["tables"]:
         tables.append({
             "name": t["name"],
             "description": t.get("description"),
@@ -314,9 +266,9 @@ def _list_tables_api() -> list[dict]:
     return tables
 
 """
-“El repo original obtiene el esquema con la API de Fabric, que exige permisos de escritura sobre el modelo. 
-Probé alternativas y INFO.VIEW.* funciona con permisos de solo lectura, así que lo sustituí por consultas DAX y 
-mantuve el formato de salida del original.”
+El repo original obtiene el esquema con la API de Fabric (getDefinition), que exige
+permisos de escritura sobre el modelo. Lo sustituí por consultas DAX INFO.VIEW.*,
+que van por executeQueries, y mantuve el formato de salida del original.
 """
 
 def _describe_table_api(table_name: str) -> dict:
@@ -333,7 +285,7 @@ def _describe_table_api(table_name: str) -> dict:
 
     measures = []
     for m in schema["measures"]:
-        if m["table"] == table_name:       
+        if m["table"] == table_name:
             measures.append(m)
 
     relationships = []

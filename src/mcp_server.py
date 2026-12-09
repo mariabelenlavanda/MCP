@@ -28,7 +28,6 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 
-
 from src import powerbi_client
 
 _READ_ONLY = ToolAnnotations(
@@ -123,5 +122,6 @@ async def _health_handler(request: Request) -> JSONResponse | Response:
 def create_app():
     app = mcp.streamable_http_app()
     app.routes.insert(0, Route("/health", _health_handler, methods=["GET", "HEAD"]))
+
     return app
 
