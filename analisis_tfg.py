@@ -12,6 +12,10 @@ Tests:
   level. A question counts as correct for a method when at least 2 of its 3
   runs are correct (at least 4 of 6 when comparing datasets). The test uses
   only the discordant questions (correct with one and incorrect with the other).
+- Accuracy by question features (questions 3 to 15, both datasets together):
+  Fisher's exact test at question level. A question counts as correct when at
+  least 4 of its 6 runs are correct. Each feature splits the 26 questions
+  (13 per dataset) into two independent groups.
 - Time, tool calls and tokens between methods: Wilcoxon signed-rank test,
   paired by question, using the median of the three repetitions.
 - Time per describe_table_schema call between datasets: Mann-Whitney U test
@@ -32,7 +36,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
-from scipy.stats import wilcoxon, mannwhitneyu, binomtest
+from scipy.stats import wilcoxon, mannwhitneyu, binomtest, fisher_exact
 
 # Default paths are relative to this file, so the script also runs with no arguments
 HERE = Path(__file__).resolve().parent
@@ -154,6 +158,49 @@ for t in TYPE_ORDER:
             s, c = acc_type.loc[(t, ds, m)]
             cells.append(f"{ds} {m} {s}/{c} ({s / c * 100:.0f}%)")
     out(f"{t} (questions {', '.join(map(str, sorted(qn[t])))}): " + " | ".join(cells))
+
+# ---------------- Accuracy by question features (Fisher) ----------------
+# Features of the data questions (Table 9 of the report):
+# (number of tables used by the reference query, temporal, predefined measure gives the answer)
+FEATURES = {
+    "Transfermarkt": {
+        3: (1, False, True), 4: (1, False, False), 5: (2, False, True),
+        6: (2, False, True), 7: (1, False, False), 8: (1, True, True),
+        9: (2, False, True), 10: (1, False, True), 11: (2, True, True),
+        12: (3, True, True), 13: (2, False, False), 14: (1, False, False),
+        15: (1, False, False),
+    },
+    "S&P 500": {
+        3: (1, False, True), 4: (1, False, True), 5: (1, False, True),
+        6: (2, False, True), 7: (1, False, True), 8: (2, True, True),
+        9: (1, False, True), 10: (1, False, True), 11: (2, True, True),
+        12: (2, True, True), 13: (2, False, True), 14: (1, False, False),
+        15: (1, True, False),
+    },
+}
+
+out("\nACCURACY BY QUESTION FEATURES (questions 3 to 15, Fisher's exact test)")
+out("A question is correct when at least 4 of its 6 runs are correct.")
+rows = []
+for ds, feats in FEATURES.items():
+    runs = df[df.data == ds].groupby("pregunta_id").correcta.sum()
+    for q, (n_tables, temporal, measure) in feats.items():
+        rows.append({"dataset": ds, "question": q, "correct_runs": int(runs[q]),
+                     "correct": runs[q] >= 4, "multi_table": n_tables > 1,
+                     "temporal": temporal, "measure": measure})
+feat = pd.DataFrame(rows)
+for col, name, labels in [
+    ("multi_table", "Tables used", {False: "One table", True: "Two or more"}),
+    ("temporal", "Temporal", {False: "No", True: "Yes"}),
+    ("measure", "Predefined measure", {False: "No", True: "Yes"}),
+]:
+    g = feat.groupby(col).correct.agg(["sum", "count"])
+    table = [[g.loc[v, "sum"], g.loc[v, "count"] - g.loc[v, "sum"]] for v in (False, True)]
+    p = fisher_exact(table).pvalue
+    out(f"{name}: " + ", ".join(f"{labels[v]} {g.loc[v, 'sum']}/{g.loc[v, 'count']}" for v in (False, True))
+        + f" | Fisher p = {p:.2f}")
+out("Questions answered incorrectly (correct runs out of 6):")
+out("  " + feat[~feat.correct][["dataset", "question", "correct_runs"]].to_string(index=False).replace("\n", "\n  "))
 
 # ---------------- Time and tokens by method (paired Wilcoxon) ----------------
 out("\nTIME, CALLS AND TOKENS BY METHOD: median [IQR], Fabric API higher in k of n questions, Wilcoxon p")
